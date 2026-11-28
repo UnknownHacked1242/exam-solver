@@ -36,10 +36,15 @@ button.secondary{background:#26334b;color:#f4f7ff}.row{display:flex;gap:10px;ali
   </section>
   <section class="card">
     <h2>2. Add your question paper</h2>
-    <p>Select clear JPG or PNG photographs. For this first prototype, use images rather than PDFs.</p>
-    <label for="paper">Question paper images</label>
-    <input id="paper" type="file" accept="image/*" multiple>
-    <div id="fileNames" class="filelist">No images selected.</div>
+    <p>Choose your Question_paper folder to load all images together. Android may ask you to grant folder access again when you reopen the app. JPG, PNG and WebP images are supported in this prototype.</p>
+    <label for="folder">Question paper folder</label>
+    <input id="folder" type="file" accept="image/*" webkitdirectory directory multiple>
+    <div id="fileNames" class="filelist">No folder selected.</div>
+    <details style="margin-top:12px">
+      <summary class="small">Or select individual images</summary>
+      <label for="paper">Individual question-paper images</label>
+      <input id="paper" type="file" accept="image/*" multiple>
+    </details>
     <label for="instructions">Instructions (optional)</label>
     <textarea id="instructions" placeholder="Example: Answer every question in order. Follow the marks. Use my prescribed textbook style. Show working for numericals."></textarea>
     <button id="solve">Read and solve paper</button>
@@ -59,6 +64,22 @@ button.secondary{background:#26334b;color:#f4f7ff}.row{display:flex;gap:10px;ali
 const $ = id => document.getElementById(id);
 const MODEL = "nvidia/nemotron-3.5-super-vl:free";
 let selected = [];
+function imageFiles(files) {
+  return [...files]
+    .filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name))
+    .sort((a,b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, {numeric:true}));
+}
+function showSelected(files, sourceLabel) {
+  selected = imageFiles(files);
+  $("fileNames").textContent = selected.length
+    ? `${sourceLabel}: ${selected.length} image(s)\n` + selected.map(f => f.webkitRelativePath || f.name).join(" · ")
+    : "No supported images found. Add JPG, PNG or WebP files to the folder.";
+}
+$("folder").onchange = e => {
+  $("paper").value = "";
+  showSelected(e.target.files, "Folder loaded");
+};
+
 try { $("apiKey").value = localStorage.getItem("openrouter_key") || ""; } catch(e) {}
 $("saveKey").onclick = () => {
   const key = $("apiKey").value.trim();
@@ -68,8 +89,8 @@ $("saveKey").onclick = () => {
 };
 $("forgetKey").onclick = () => { localStorage.removeItem("openrouter_key"); $("apiKey").value=""; setStatus("Saved key removed from this browser."); };
 $("paper").onchange = e => {
-  selected = [...e.target.files].filter(f => f.type.startsWith("image/"));
-  $("fileNames").textContent = selected.length ? selected.map(f=>f.name).join(" · ") : "No images selected.";
+  $("folder").value = "";
+  showSelected(e.target.files, "Images selected");
 };
 function setStatus(s){$("status").textContent=s;}
 function dataUrl(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}

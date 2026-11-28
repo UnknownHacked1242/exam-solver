@@ -1,38 +1,21 @@
-EXAM SOLVER PWA - FIRST PROTOTYPE
+EXAM SOLVER PWA - UPDATED FOLDER PICKER PROTOTYPE
 
-This is a starter prototype for testing OpenRouter's free vision model.
+Select the Question_paper folder using the folder picker. The app loads supported
+image files (JPG/JPEG/PNG/WebP/GIF/BMP) and sorts them by relative path/name.
+You can also select individual images as a fallback.
 
-CURRENTLY IMPLEMENTED
-- PWA manifest and service worker
-- Save/forget OpenRouter API key in this browser
-- Select multiple image files
-- Send images to nvidia/nemotron-3.5-super-vl:free
-- Display and copy the returned answer
+IMPORTANT ANDROID LIMITATION
+This web app uses the browser's directory-upload picker (webkitdirectory). It does
+not continuously monitor the phone folder in the background. You may need to select
+the folder again after reopening the app. A true persistent folder watcher requires
+a native Android app or a browser-supported persistent File System Access API.
 
-NOT YET IMPLEMENTED
-- Textbook PDF ingestion and searchable knowledge library
-- Persistent folder watching (Android browser restrictions mean we will use folder/file selection or a native helper)
-- PDF answer-sheet export
-- Secure server-side key storage
-- Model fallback
+The app sends selected images to OpenRouter model:
+nvidia/nemotron-3.5-super-vl:free
 
-IMPORTANT SECURITY
-This prototype stores the API key in browser localStorage and calls OpenRouter directly.
-Use only for your own private testing. Do not publish a deployed copy containing your key,
-and do not share the key. A public multi-user version needs a backend proxy with secrets
-stored server-side.
+The API key is stored in browser localStorage. This is a personal prototype only.
+Do not publish your key or share it. Do not upload confidential documents to free
+hosted inference endpoints. AI output must be checked.
 
-HOW TO HOST
-A PWA needs HTTPS (or localhost). Upload these files to a static HTTPS host such as
-GitHub Pages. Then open the HTTPS URL in Chrome on Android and choose
-Chrome menu > Add to Home screen / Install app.
-
-FIRST TEST
-1. Open the app over HTTPS.
-2. Paste your OpenRouter key and save it.
-3. Select one clear question-paper photo.
-4. Tap Read and solve paper.
-5. Check the response and report any error message.
-
-Model: nvidia/nemotron-3.5-super-vl:free
-Endpoint: https://openrouter.ai/api/v1/chat/completions
+Host all files at an HTTPS URL (e.g. GitHub Pages), replacing the old index.html,
+manifest.webmanifest, sw.js and icon.svg with the files in this package.
