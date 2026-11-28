@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101522">
+<meta name="description" content="Personal AI question paper solver">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Exam Solver</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d30;--line:#28344c;--muted:#aab5ca;--accent:#8be0b0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7ff;font:16px system-ui,-apple-system,sans-serif}
+main{max-width:760px;margin:auto;padding:22px 16px 60px}.top{display:flex;align-items:center;gap:12px;margin:8px 0 22px}
+.logo{width:44px;height:44px;border-radius:14px;background:#193b32;display:grid;place-items:center;font-size:24px}
+h1{font-size:24px;margin:0}p{color:var(--muted);line-height:1.5}.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}
+label{display:block;font-weight:650;margin:12px 0 7px}input,textarea,select,button{font:inherit}
+input[type=password],input[type=text],textarea,select{width:100%;padding:12px;border-radius:11px;border:1px solid var(--line);background:#0d1424;color:white}
+textarea{min-height:100px;resize:vertical}button{border:0;border-radius:12px;padding:13px 16px;background:var(--accent);color:#082016;font-weight:750;width:100%;margin-top:12px}
+button.secondary{background:#26334b;color:#f4f7ff}.row{display:flex;gap:10px;align-items:center}.row button{flex:1}
+.small{font-size:13px;color:var(--muted)}.status{padding:10px 12px;border-radius:10px;background:#202b40;color:#dce7f7;margin-top:12px;white-space:pre-wrap}
+#answer{white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere}.hidden{display:none}
+.filelist{font-size:13px;color:var(--muted);margin-top:8px}.warning{border-color:#78602a;background:#2b2415}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><div class="logo">📚</div><div><h1>Exam Solver</h1><div class="small">Personal question-paper assistant · prototype</div></div></div>
+  <section class="card">
+    <h2>1. Connect your AI</h2>
+    <p>Use your OpenRouter key. It stays in this browser on this device. Never share it or publish this app with your key embedded.</p>
+    <label for="apiKey">OpenRouter API key</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="sk-or-v1-…">
+    <div class="row"><button id="saveKey">Save on this device</button><button class="secondary" id="forgetKey">Forget key</button></div>
+    <div class="small">Model: nvidia/nemotron-3.5-super-vl:free</div>
+  </section>
+  <section class="card">
+    <h2>2. Add your question paper</h2>
+    <p>Select clear JPG or PNG photographs. For this first prototype, use images rather than PDFs.</p>
+    <label for="paper">Question paper images</label>
+    <input id="paper" type="file" accept="image/*" multiple>
+    <div id="fileNames" class="filelist">No images selected.</div>
+    <label for="instructions">Instructions (optional)</label>
+    <textarea id="instructions" placeholder="Example: Answer every question in order. Follow the marks. Use my prescribed textbook style. Show working for numericals."></textarea>
+    <button id="solve">Read and solve paper</button>
+    <div id="status" class="status" role="status">Ready. Save your API key, then select paper images.</div>
+  </section>
+  <section class="card">
+    <h2>3. Answers</h2>
+    <div id="answer">Your answers will appear here.</div>
+    <button class="secondary" id="copy">Copy answers</button>
+  </section>
+  <section class="card warning">
+    <strong>Privacy and reliability</strong>
+    <p class="small">This prototype sends selected question images to the model provider. Do not use confidential/personal documents. AI answers can be wrong; verify calculations, diagrams and important facts. The key is stored in browser local storage, which is convenient for a personal prototype but is not secure enough for a public app.</p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const MODEL = "nvidia/nemotron-3.5-super-vl:free";
+let selected = [];
+try { $("apiKey").value = localStorage.getItem("openrouter_key") || ""; } catch(e) {}
+$("saveKey").onclick = () => {
+  const key = $("apiKey").value.trim();
+  if (!key) return setStatus("Paste your OpenRouter key first.");
+  try { localStorage.setItem("openrouter_key", key); setStatus("Key saved on this device."); }
+  catch(e) { setStatus("Could not save key in this browser."); }
+};
+$("forgetKey").onclick = () => { localStorage.removeItem("openrouter_key"); $("apiKey").value=""; setStatus("Saved key removed from this browser."); };
+$("paper").onchange = e => {
+  selected = [...e.target.files].filter(f => f.type.startsWith("image/"));
+  $("fileNames").textContent = selected.length ? selected.map(f=>f.name).join(" · ") : "No images selected.";
+};
+function setStatus(s){$("status").textContent=s;}
+function dataUrl(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}
+$("solve").onclick = async () => {
+  const key = $("apiKey").value.trim() || localStorage.getItem("openrouter_key");
+  if (!key) return setStatus("Add and save your OpenRouter API key first.");
+  if (!selected.length) return setStatus("Select at least one JPG or PNG image.");
+  $("solve").disabled = true; $("solve").textContent = "Working…"; $("answer").textContent = "";
+  try {
+    setStatus("Preparing images…");
+    const content = [{type:"text",text:
+      "Read all supplied question-paper images in their given order. Transcribe carefully and solve every legible question. Preserve question numbering and subparts. Show essential steps for calculations and derivations. If any text is unclear or cut off, explicitly flag it rather than guessing. Do not invent missing questions. "+
+      ($("instructions").value.trim() ? "\nUser instructions: "+$("instructions").value.trim() : "")
+    }];
+    for (let i=0;i<selected.length;i++){
+      setStatus(`Preparing image ${i+1} of ${selected.length}…`);
+      content.push({type:"text",text:`Question paper image ${i+1}:`});
+      content.push({type:"image_url",image_url:{url:await dataUrl(selected[i])}});
+    }
+    setStatus("Sending to OpenRouter. This may take a little while…");
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions",{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+      body:JSON.stringify({model:MODEL,messages:[{role:"user",content}],temperature:0.2,max_tokens:12000})
+    });
+    const raw = await response.text();
+    let data; try {data=JSON.parse(raw)} catch {throw new Error("Unexpected response: "+raw.slice(0,500))}
+    if(!response.ok) throw new Error(data.error?.message || `Request failed (${response.status})`);
+    const answer = data.choices?.[0]?.message?.content;
+    if(!answer) throw new Error("The model returned no answer. Try fewer/smaller images.");
+    $("answer").textContent = answer;
+    setStatus("Finished. Check every answer against your textbook and verify calculations.");
+  } catch(err) {
+    setStatus("Error: "+err.message+"\n\nIf this is a browser/network error, we may need a small secure proxy or a different deployment method.");
+  } finally {$("solve").disabled=false;$("solve").textContent="Read and solve paper";}
+};
+$("copy").onclick = async () => {
+  const t=$("answer").textContent;
+  try {await navigator.clipboard.writeText(t);setStatus("Answers copied.");}
+  catch(e){setStatus("Copy unavailable. Select and copy the answer text manually.");}
+};
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+}
+</script>
+</body>
+</html>
