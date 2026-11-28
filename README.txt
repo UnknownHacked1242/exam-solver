@@ -1,21 +1,17 @@
-EXAM SOLVER PWA - UPDATED FOLDER PICKER PROTOTYPE
+EXAM SOLVER PWA - AUTO-LOAD SAVED FOLDER ON SOLVE
 
-Select the Question_paper folder using the folder picker. The app loads supported
-image files (JPG/JPEG/PNG/WebP/GIF/BMP) and sorts them by relative path/name.
-You can also select individual images as a fallback.
+One-time setup:
+1. Tap "Connect Question_paper folder (one-time setup)".
+2. Select HiCamHi/Question_paper and grant read access.
 
-IMPORTANT ANDROID LIMITATION
-This web app uses the browser's directory-upload picker (webkitdirectory). It does
-not continuously monitor the phone folder in the background. You may need to select
-the folder again after reopening the app. A true persistent folder watcher requires
-a native Android app or a browser-supported persistent File System Access API.
+Normal use:
+- Add new question paper images to that folder.
+- Press "Read and solve paper".
+- The app retrieves the saved directory handle and reloads all current images automatically before sending them to the AI.
+- No separate load-folder button.
 
-The app sends selected images to OpenRouter model:
-nvidia/nemotron-3.5-super-vl:free
+Android/browser limitation:
+The browser may require renewed permission after the PWA is closed or its permission is revoked. If permission is denied, reconnect the folder once. The app cannot bypass Android storage permissions.
 
-The API key is stored in browser localStorage. This is a personal prototype only.
-Do not publish your key or share it. Do not upload confidential documents to free
-hosted inference endpoints. AI output must be checked.
-
-Host all files at an HTTPS URL (e.g. GitHub Pages), replacing the old index.html,
-manifest.webmanifest, sw.js and icon.svg with the files in this package.
+Replace index.html and sw.js in the GitHub repository root. Cache version is exam-solver-v4.
+Model: nvidia/nemotron-3.5-super-vl:free

@@ -36,12 +36,11 @@ button.secondary{background:#26334b;color:#f4f7ff}.row{display:flex;gap:10px;ali
   </section>
   <section class="card">
     <h2>2. Add your question paper</h2>
-    <p>Choose your Question_paper folder to load all images together. Android may ask you to grant folder access again when you reopen the app. JPG, PNG and WebP images are supported in this prototype.</p>
-    <label for="folder">Question paper folder</label>
-    <input id="folder" type="file" accept="image/*" webkitdirectory directory multiple>
-    <div id="fileNames" class="filelist">No folder selected.</div>
+    <p>Connect your Question_paper folder once. This version saves the folder handle in this browser so you can reload its images without browsing for it every time. Android may still ask you to re-authorize access after closing the app.</p>
+    <button id="connectFolder">Connect Question_paper folder (one-time setup)</button>
+    <div id="fileNames" class="filelist">No folder connected yet. Connect it once; Solve will load it automatically.</div>
     <details style="margin-top:12px">
-      <summary class="small">Or select individual images</summary>
+      <summary class="small">Fallback: select individual images</summary>
       <label for="paper">Individual question-paper images</label>
       <input id="paper" type="file" accept="image/*" multiple>
     </details>
@@ -64,22 +63,78 @@ button.secondary{background:#26334b;color:#f4f7ff}.row{display:flex;gap:10px;ali
 const $ = id => document.getElementById(id);
 const MODEL = "nvidia/nemotron-3.5-super-vl:free";
 let selected = [];
-function imageFiles(files) {
-  return [...files]
-    .filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name))
-    .sort((a,b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, {numeric:true}));
-}
-function showSelected(files, sourceLabel) {
-  selected = imageFiles(files);
-  $("fileNames").textContent = selected.length
-    ? `${sourceLabel}: ${selected.length} image(s)\n` + selected.map(f => f.webkitRelativePath || f.name).join(" · ")
-    : "No supported images found. Add JPG, PNG or WebP files to the folder.";
-}
-$("folder").onchange = e => {
-  $("paper").value = "";
-  showSelected(e.target.files, "Folder loaded");
-};
+const DB_NAME = "exam-solver-db";
+const STORE_NAME = "handles";
+const HANDLE_KEY = "question-paper-folder";
 
+function openHandleDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function saveFolderHandle(handle) {
+  const db = await openHandleDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).put(handle, HANDLE_KEY);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+async function getFolderHandle() {
+  const db = await openHandleDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const req = tx.objectStore(STORE_NAME).get(HANDLE_KEY);
+    req.onsuccess = () => { const value = req.result || null; db.close(); resolve(value); };
+    req.onerror = () => { db.close(); reject(req.error); };
+  });
+}
+async function verifyFolderPermission(handle, ask) {
+  const opts = {mode:"read"};
+  if ((await handle.queryPermission(opts)) === "granted") return true;
+  if (ask && (await handle.requestPermission(opts)) === "granted") return true;
+  return false;
+}
+function supportedImage(name, type) {
+  return (type && type.startsWith("image/")) || /\.(jpe?g|png|webp|gif|bmp)$/i.test(name);
+}
+async function readFolder(handle) {
+  const files = [];
+  for await (const entry of handle.values()) {
+    if (entry.kind === "file" && supportedImage(entry.name, "")) {
+      const file = await entry.getFile();
+      if (supportedImage(file.name, file.type)) files.push(file);
+    }
+  }
+  files.sort((a,b) => a.name.localeCompare(b.name, undefined, {numeric:true}));
+  selected = files;
+  $("fileNames").textContent = files.length
+    ? `Connected folder: ${handle.name} · ${files.length} image(s)\n` + files.map(f=>f.name).join(" · ")
+    : `Folder "${handle.name}" is connected, but contains no supported images.`;
+  if (!files.length) setStatus("Folder connected, but no JPG, PNG, WebP, GIF or BMP images were found.");
+  else setStatus(`Loaded ${files.length} image(s) from ${handle.name}.`);
+}
+$("connectFolder").onclick = async () => {
+  try {
+    if (!("showDirectoryPicker" in window)) {
+      setStatus("This browser does not support the persistent folder API. Use Chrome on Android, or use the individual-image fallback.");
+      return;
+    }
+    const handle = await window.showDirectoryPicker({mode:"read"});
+    await saveFolderHandle(handle);
+    if (!(await verifyFolderPermission(handle, true))) {
+      setStatus("Folder selected, but permission was not granted.");
+      return;
+    }
+    await readFolder(handle);
+  } catch (e) {
+    if (e.name !== "AbortError") setStatus("Folder connection failed: " + e.message);
+  }
+};
 try { $("apiKey").value = localStorage.getItem("openrouter_key") || ""; } catch(e) {}
 $("saveKey").onclick = () => {
   const key = $("apiKey").value.trim();
@@ -89,17 +144,28 @@ $("saveKey").onclick = () => {
 };
 $("forgetKey").onclick = () => { localStorage.removeItem("openrouter_key"); $("apiKey").value=""; setStatus("Saved key removed from this browser."); };
 $("paper").onchange = e => {
-  $("folder").value = "";
-  showSelected(e.target.files, "Images selected");
+  selected = [...e.target.files].filter(f => supportedImage(f.name, f.type));
+  $("fileNames").textContent = selected.length
+    ? `Individual images: ${selected.length}\n` + selected.map(f=>f.name).join(" · ")
+    : "No supported images selected.";
 };
 function setStatus(s){$("status").textContent=s;}
 function dataUrl(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}
 $("solve").onclick = async () => {
   const key = $("apiKey").value.trim() || localStorage.getItem("openrouter_key");
   if (!key) return setStatus("Add and save your OpenRouter API key first.");
-  if (!selected.length) return setStatus("Select at least one JPG or PNG image.");
-  $("solve").disabled = true; $("solve").textContent = "Working…"; $("answer").textContent = "";
+  $("solve").disabled = true; $("solve").textContent = "Loading folder…"; $("answer").textContent = "";
   try {
+    // Always reload the latest images from the saved folder when Solve is pressed.
+    const savedHandle = await getFolderHandle();
+    if (savedHandle) {
+      if (!(await verifyFolderPermission(savedHandle, true))) {
+        throw new Error("Folder access is not permitted. Tap Connect Question_paper folder once to reconnect it.");
+      }
+      await readFolder(savedHandle);
+    }
+    if (!selected.length) throw new Error("No question-paper images found. Connect your Question_paper folder and add JPG/PNG/WebP images.");
+    $("solve").textContent = "Working…";
     setStatus("Preparing images…");
     const content = [{type:"text",text:
       "Read all supplied question-paper images in their given order. Transcribe carefully and solve every legible question. Preserve question numbering and subparts. Show essential steps for calculations and derivations. If any text is unclear or cut off, explicitly flag it rather than guessing. Do not invent missing questions. "+
